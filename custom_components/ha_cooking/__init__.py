@@ -56,7 +56,7 @@ async def async_setup_entry(hass, entry):
         webcomponent_name="family-cookbook",
         sidebar_title="Рецепты",
         sidebar_icon="mdi:chef-hat",
-        module_url=PATH + "?v=1",
+        module_url=PATH + "?v=1.1.0",
         embed_iframe=False,
     )
     return True

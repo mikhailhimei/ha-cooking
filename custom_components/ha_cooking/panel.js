@@ -25,13 +25,73 @@ const css = `
 :host{display:block;height:100%;overflow:auto;color:var(--primary-text-color,#23372c);background:var(--primary-background-color,#faf9f5);font:16px/1.5 system-ui;--paper:var(--card-background-color,white);--green:#285a43;--soft:color-mix(in srgb,#69a47d 14%,var(--paper));--line:var(--divider-color,#deded7)}
 *{box-sizing:border-box}main{max-width:1120px;margin:auto;padding:20px 5% 90px}header,.row,button,label.check{display:flex;align-items:center;gap:10px}header{justify-content:space-between;margin-bottom:32px}.row{flex-wrap:wrap}h1,h2,p{margin:0}h1{font:600 clamp(32px,5vw,48px)/1.14 Georgia,serif;letter-spacing:-1px}h2{font-size:21px}p,small{color:var(--secondary-text-color,#646c64)}button,input,textarea,select{color:inherit;font:inherit;border:none;background:var(--paper);padding:12px 15px;border-radius:14px;min-width:0}button{font-weight:550;cursor:pointer;justify-content:center;font-size:15px}button:hover{filter:brightness(.94)}button:disabled{opacity:.55;cursor:wait}.primary{background:var(--green);color:white}.flat{background:none;padding:9px}.soft{background:var(--soft)}.danger{color:#d65c47}input:not([type=checkbox]),textarea,select{width:100%;border:1px solid var(--line)}textarea{resize:vertical}input[type=checkbox]{accent-color:var(--green);height:20px;width:20px;flex:none}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(255px,100%),1fr));gap:20px;margin-top:22px}.card{display:block;text-align:left;border:1px solid var(--line);padding:0;overflow:hidden;border-radius:22px;position:relative}.cover{background:#f3e8cf;height:190px;display:block}.cover img,img.hero{width:100%;height:100%;object-fit:cover;display:block}.card b,.card small{display:block;margin:14px 18px;overflow-wrap:anywhere}.card b{font:600 23px Georgia}.card small{font:14px system-ui}.empty{text-align:center;padding:5vh 0}.empty svg{max-width:320px}.empty button{margin:20px auto}.empty p{margin-top:8px}.sheet{max-width:760px;margin:auto;display:grid;gap:20px;overflow-wrap:anywhere}.sheet>*{min-width:0}.instruction img.hero,.step img.hero{object-fit:contain}.instruction{margin-bottom:20px}.instruction img,.step img{margin-top:12px;object-fit:contain}.sheet label{display:grid;gap:6px;font-weight:550}.sheet input,.sheet textarea{font-weight:400}.split{display:grid;grid-template-columns:1fr 1fr;gap:14px}img.hero{height:auto;max-height:380px;border-radius:22px}.sheet label.check{display:flex;padding:10px 0;border-bottom:1px solid var(--line);font-weight:400!important}.step{display:flex;gap:15px;padding:15px 0;white-space:pre-wrap}.step b{background:var(--soft);border-radius:50%;min-width:34px;height:34px;display:grid;place-items:center}details{background:var(--soft);border-radius:16px;padding:16px}summary{cursor:pointer;font-weight:600}details>*{margin:8px 0}#notice{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#203c30;color:white;border-radius:16px;padding:14px 22px;width:max-content;max-width:90%;z-index:10}#notice:empty,[hidden]{display:none!important}ha-icon{--mdc-icon-size:21px}#search{flex:1;min-width:140px}.tools{margin:24px 0 14px}.space{flex:1}@media(max-width:550px){main{padding:14px 16px 90px}header{margin-bottom:20px}.grid{gap:14px}.tools button{padding:12px}.tools span{display:none}}
 `;
+const layout = `
+:host{overscroll-behavior-x:contain;touch-action:pan-y pinch-zoom;overflow-anchor:none}
+header{margin-bottom:18px;position:relative;z-index:2}
+header strong{font:600 24px Georgia}
+header .flat{padding:11px}
+.tools{margin:0 0 12px}
+#search{padding:15px 18px;width:100%}
+#add{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));right:clamp(18px,5vw,72px);border-radius:40px;padding:16px 23px;box-shadow:0 6px 22px #152f2333;z-index:3;transition:transform .22s,opacity .22s}
+#add.away{transform:translateY(calc(120% + 60px + env(safe-area-inset-bottom)));opacity:0;pointer-events:none}
+.tile{position:relative}.card{width:100%;height:100%}.quick{position:absolute;right:12px;top:12px;border-radius:50%;background:#fffffff2;color:#254832;box-shadow:0 2px 10px #0001}
+.quick[aria-pressed=true]{color:#c74346}
+.pop{position:relative}
+.pop>div{position:absolute;right:0;top:100%;background:var(--paper);padding:6px;box-shadow:0 6px 32px #0002;border:1px solid var(--line);border-radius:18px;width:max-content}
+.pop>div>*{justify-content:flex-start;width:100%;display:flex;align-items:center;padding:13px;gap:10px;cursor:pointer;font-size:15px}
+#notice{z-index:5;bottom:100px}
+@media(max-width:550px){header strong{font-size:21px}.sheet h1{font-size:32px}}
+`;
 class Cookbook extends HTMLElement {
   constructor() {
     super();
     this.root = this.attachShadow({ mode: "open" });
     this.$ = (s) => this.root.querySelector(s);
-    this.root.innerHTML = `<style>${css}</style><main></main><div role="status" id="notice"></div>`;
+    this.root.innerHTML = `<style>${css}${layout}</style><main></main><div role="status" id="notice"></div>`;
+    this.addEventListener("scroll", () => {
+      const y = Math.max(0, this.scrollTop);
+      if (!y || Math.abs(y - (this.lastY || 0)) > 4) {
+        this.$("#add")?.classList.toggle("away", y > 0 && y > this.lastY);
+        this.lastY = y;
+      }
+    });
+    this.addEventListener(
+      "touchstart",
+      (e) => {
+        this.startTouch =
+          e.touches.length === 1 &&
+          !e.composedPath().some((el) => el.matches?.("input,textarea,select"))
+            ? e.touches[0]
+            : null;
+      },
+      { passive: true },
+    );
+    this.addEventListener(
+      "touchend",
+      (e) => {
+        const start = this.startTouch,
+          end = e.changedTouches[0];
+        this.startTouch = null;
+        if (
+          start &&
+          this.$("#back") &&
+          end.clientX - start.clientX > 75 &&
+          Math.abs(end.clientY - start.clientY) < 50
+        )
+          this.back();
+      },
+      { passive: true },
+    );
+    this.onPop = () => {
+      if (location.pathname !== this.path || !this.isConnected) return;
+      this.goingBack = false;
+      this.showHistoryView().catch((e) => this.note(e.message));
+    };
+    this.root.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") this.closeMenu();
+    });
     this.root.addEventListener("click", (e) => {
+      if (!e.target.closest("#more, .pop label")) this.closeMenu();
       const b = e.target.closest("button");
       if (!b) return;
       b.disabled = true;
@@ -40,11 +100,54 @@ class Cookbook extends HTMLElement {
         .finally(() => (b.disabled = false));
     });
   }
+  connectedCallback() {
+    window.addEventListener("popstate", this.onPop);
+  }
+  disconnectedCallback() {
+    window.removeEventListener("popstate", this.onPop);
+    this.observer?.disconnect();
+    clearInterval(this.interval);
+  }
+  closeMenu() {
+    const pop = this.$(".pop>div");
+    if (pop) {
+      pop.hidden = true;
+      this.$("#more").setAttribute("aria-expanded", "false");
+    }
+  }
+  async showHistoryView() {
+    const state = history.state?.cookbook;
+    if (state?.view === "new") return this.create();
+    if (!state?.key) return this.home();
+    try {
+      await this.open(state.key);
+      if (state.view === "edit") this.edit(this.r);
+      if (state.view === "cook") this.step(0);
+    } catch (e) {
+      await this.home();
+      this.note(e.message);
+    }
+  }
+  push(view, key) {
+    if (this.$("#search")) this.listY = this.scrollTop;
+    history.pushState(
+      { ...history.state, cookbook: { view, key } },
+      "",
+      location.href,
+    );
+  }
+  back() {
+    if (this.goingBack) return;
+    if (!history.state?.cookbook) return this.home();
+    this.goingBack = true;
+    history.back();
+  }
   set hass(h) {
     this.h = h;
     if (!this.started) {
       this.started = true;
-      this.home().catch((e) => {
+      this.path = location.pathname;
+      this.showHistoryView().catch((e) => {
         this.started = false;
         this.note(e.message);
       });
@@ -58,24 +161,36 @@ class Cookbook extends HTMLElement {
     clearTimeout(this.timeout);
     this.timeout = setTimeout(() => (this.$("#notice").textContent = ""), 5500);
   }
-  page(html, actions = "") {
+  page(html, actions = null) {
+    this.lastY = 0;
     this.scrollTop = 0;
+    const head =
+      actions === null
+        ? `<button class="flat" id="menu" aria-label="Меню">${icon("menu")}</button><strong>Кулинарная книга</strong>`
+        : `<button class="flat" id="back" aria-label="Назад">${icon("arrow-left")} Назад</button>`;
+    const options =
+      actions ??
+      `<button id="export">${icon("download-outline")} Выгрузить книгу</button><label>${icon("upload-outline")} Загрузить JSON<input id="import" hidden type="file" accept=".json"></label>`;
     this.$("main").innerHTML =
-      `<header><button class="flat" id="menu" aria-label="Меню">${icon("menu")}</button><strong>Кулинарная книга</strong><div class="space"></div>${actions}</header>${html}`;
+      `<header>${head}<div class="space"></div>${options ? `<div class="pop"><button id="more" class="flat" aria-label="Действия" aria-expanded="false">${icon("dots-vertical")}</button><div hidden>${options}</div></div>` : ""}</header>${html}`;
   }
   async home() {
     this.book = (await this.call("list")).reverse();
-    this.page(`<h1>Мои рецепты</h1>
-<div class="row tools"><input id="search" type="search" placeholder="Блюдо, продукт или тег"><button id="add" class="primary">${icon("plus")} Добавить</button></div>
-<div class="row"><button id="all">Все · ${this.book.length}</button><button id="fav">${icon("heart-outline")} Избранное</button></div><section></section><details style="margin-top:30px"><summary>Архив рецептов</summary><button id="export">Скачать всё с фотографиями</button><label>Добавить рецепты из архива<input id="import" type="file" accept=".json"></label></details>`);
-    this.$("#import").onchange = (e) =>
+    this
+      .page(`<div class="tools"><input id="search" type="search" placeholder="Блюдо, продукт или тег"></div>
+<div class="row"><button id="all">Все · ${this.book.length}</button><button id="fav">${icon("heart-outline")} Избранное</button></div><section></section>
+<button id="add" class="primary">${icon("plus")} Добавить</button>`);
+    this.$("#import").onchange = (e) => {
+      this.closeMenu();
       this.restore(e.target.files[0]).catch((e) => this.note(e.message));
+    };
     this.$("#search").value = this.q || "";
     this.$("#search").oninput = (e) => {
       this.q = e.target.value;
       this.cards();
     };
     this.cards();
+    this.scrollTop = this.lastY = this.listY || 0;
   }
   cards() {
     this.$("#fav").className = this.fav ? "soft" : "flat";
@@ -94,8 +209,8 @@ class Cookbook extends HTMLElement {
           ),
     );
     this.$("section").innerHTML = list.length
-      ? `<div class="grid">${list.map((r) => `<button class="card" data-key="${r.id}"><span class="cover">${r.photo ? '<img alt="">' : art}</span><b>${esc(r.title)}</b><small>${r.favorite ? "♥ · " : ""}${r.minutes ? r.minutes + " мин · " : ""}Порций — ${r.portions} ${esc(r.tags)}</small></button>`).join("")}</div>`
-      : `<div class="empty">${art}<h2>${this.book.length ? "Нет подходящих рецептов" : "С чего начнём?"}</h2><p>${this.book.length ? "Измените запрос или фильтр" : "Запишите любимое блюдо или загрузите фото для ИИ"}</p><button id="${this.book.length ? "reset" : "new"}" class="primary">${this.book.length ? "Сбросить" : "Добавить рецепт"}</button></div>`;
+      ? `<div class="grid">${list.map((r) => `<div class="tile"><button class="card" data-key="${r.id}"><span class="cover">${r.photo ? '<img alt="">' : art}</span><b>${esc(r.title)}</b><small>${r.minutes ? r.minutes + " мин · " : ""}Порций — ${r.portions} ${esc(r.tags)}</small></button><button class="quick" data-star="${r.id}" aria-pressed="${r.favorite}" aria-label="${r.favorite ? "Убрать из избранного" : "В избранное"}">${icon(r.favorite ? "heart" : "heart-outline")}</button></div>`).join("")}</div>`
+      : `<div class="empty">${art}<h2>${this.book.length ? "Нет подходящих рецептов" : "С чего начнём?"}</h2><p>${this.book.length ? "Измените запрос или фильтр" : "Запишите любимое блюдо или загрузите фото для ИИ"}</p>${this.book.length ? '<button id="reset" class="primary">Сбросить</button>' : ""}</div>`;
     this.observer?.disconnect();
     this.observer = new IntersectionObserver((entries) => {
       for (const { target, isIntersecting } of entries)
@@ -111,6 +226,18 @@ class Cookbook extends HTMLElement {
       .forEach((img) => this.observer.observe(img));
   }
 
+  create() {
+    this.edit({
+      title: "",
+      photo: "",
+      minutes: 0,
+      portions: 2,
+      ingredients: "",
+      steps: "",
+      tags: "",
+      favorite: false,
+    });
+  }
   edit(r) {
     this.r = r;
     this.photo = r.photo;
@@ -125,8 +252,8 @@ class Cookbook extends HTMLElement {
 <label>Ингредиенты · количество в начале строки<textarea rows="6" maxlength="20000" id="ingredients" placeholder="200 г муки&#10;2 яйца">${esc(r.ingredients)}</textarea></label>
 <h2>Приготовление</h2><div id="steps"></div><button class="soft" id="addStep">＋ Добавить шаг</button>
 <label>Теги<input maxlength="300" id="tags" placeholder="Ужин, паста" value="${esc(r.tags)}"></label>
-<button class="primary" id="save">Сохранить</button>${r.id ? '<button class="flat danger" id="delete">Удалить рецепт</button>' : ""}</div>`,
-      '<button id="back">Отмена</button>',
+<button class="primary" id="save">Сохранить</button></div>`,
+      "",
     );
     this.bindPhoto(
       this.$("#file"),
@@ -384,7 +511,7 @@ ${lists.length ? `<select aria-label="Список покупок" id="list"><op
         )
         .join("")}</div>
 <button id="cook" class="soft">Готовить по шагам</button></div>`,
-      `<button id="back">Назад</button><button id="heart" aria-label="Избранное">${icon(r.favorite ? "heart" : "heart-outline")}</button><button id="edit" aria-label="Изменить">${icon("pencil-outline")}</button>`,
+      `<button id="edit">${icon("pencil-outline")} Редактировать</button><button id="heart">${icon(r.favorite ? "heart" : "heart-outline")} ${r.favorite ? "Убрать из избранного" : "В избранное"}</button><button id="delete" class="danger">${icon("trash-can-outline")} Удалить</button>`,
     );
     this.scale(r.portions);
   }
@@ -433,7 +560,7 @@ ${lists.length ? `<select aria-label="Список покупок" id="list"><op
     this.index = i;
     this.page(
       `<div class="sheet"><p>${esc(this.r.title)} · Шаг ${i + 1} из ${steps.length}</p>${this.r.pictures?.[i] ? `<img class="hero" src="${this.r.pictures[i]}">` : ""}<h1>${esc(steps[i])}</h1><div class="row">${i ? '<button id="prev">Назад</button>' : ""}<button class="primary" id="next">${i + 1 === steps.length ? "Готово" : "Далее"}</button></div><label>Таймер, мин<input type="number" id="duration" min="1" max="1440" value="5"></label><button id="timer">Запустить таймер</button><h2 id="clock"></h2></div>`,
-      '<button id="exit">К рецепту</button>',
+      "",
     );
     this.tick();
   }
@@ -451,7 +578,21 @@ ${lists.length ? `<select aria-label="Список покупок" id="list"><op
         Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
   }
   async action(b) {
-    if (b.dataset.key) return this.open(b.dataset.key);
+    if (b.dataset.key) {
+      this.push("detail", b.dataset.key);
+      return this.showHistoryView();
+    }
+    if (b.dataset.star) {
+      const key = b.dataset.star;
+      const r = await this.call("get", { key });
+      r.favorite = !r.favorite;
+      await this.call("save", { recipe: r });
+      if (b.isConnected) {
+        this.book.find((x) => x.id === key).favorite = r.favorite;
+        this.cards();
+      }
+      return;
+    }
     if (b.dataset.drop) {
       b.closest(".instruction").remove();
       return this.renumber();
@@ -477,21 +618,19 @@ ${lists.length ? `<select aria-label="Список покупок" id="list"><op
         this.q = "";
         this.fav = false;
         return this.home();
+      case "more": {
+        const menu = this.$(".pop>div");
+        menu.hidden = !menu.hidden;
+        b.setAttribute("aria-expanded", String(!menu.hidden));
+        return;
+      }
       case "back":
-        return this.home();
+        return this.back();
       case "add":
-      case "new":
-        return this.edit({
-          title: "",
-          photo: "",
-          minutes: 0,
-          portions: 2,
-          ingredients: "",
-          steps: "",
-          tags: "",
-          favorite: false,
-        });
+        this.push("new");
+        return this.create();
       case "edit":
+        this.push("edit", this.r.id);
         return this.edit(this.r);
       case "ai":
         return this.ai(b);
@@ -509,13 +648,31 @@ ${lists.length ? `<select aria-label="Список покупок" id="list"><op
         if (!recipe.title || !recipe.ingredients || !recipe.steps)
           return this.note("Заполните название, продукты и шаги");
         const key = await this.call("save", { recipe });
-        this.book = await this.call("list");
+        if (!b.isConnected) return;
+        if (b.id === "heart") {
+          this.r.favorite = recipe.favorite;
+          this.r.rev++;
+          b.innerHTML =
+            icon(recipe.favorite ? "heart" : "heart-outline") +
+            (recipe.favorite ? " Убрать из избранного" : " В избранное");
+          return;
+        }
+        if (recipe.id) return this.back();
+        history.replaceState(
+          { ...history.state, cookbook: { view: "detail", key } },
+          "",
+          location.href,
+        );
         return this.open(key);
       }
       case "delete":
-        if (confirm("Удалить рецепт навсегда?")) {
+        if (
+          confirm(
+            "Вы уверены, что хотите удалить рецепт «" + this.r.title + "»?",
+          )
+        ) {
           await this.call("delete", { key: this.r.id, rev: this.r.rev });
-          return this.home();
+          return this.back();
         }
         break;
       case "minus":
@@ -532,14 +689,14 @@ ${lists.length ? `<select aria-label="Список покупок" id="list"><op
       case "buy":
         return this.buy();
       case "cook":
+        this.push("cook", this.r.id);
         return this.step(0);
       case "prev":
         return this.step(this.index - 1);
       case "next":
         if (this.index + 1 < lines(this.r.steps).length)
           return this.step(this.index + 1);
-      case "exit":
-        return this.open(this.r.id);
+        return this.back();
       case "timer": {
         const n = this.$("#duration").valueAsNumber;
         if (!Number.isInteger(n) || n < 1 || n > 1440)
