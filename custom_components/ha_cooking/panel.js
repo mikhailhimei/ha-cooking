@@ -691,6 +691,7 @@ class Cookbook extends HTMLElement {
         s.attributes.supported_features & 1 &&
         s.state !== "unavailable",
     );
+    const canCreate = this.h.services?.ha_to_do?.create_recipe_list;
     const target =
       lists.find((s) => s.entity_id === localStorage.getItem("cooking-list")) ||
       lists.find((s) => s.entity_id === "todo.ha_shopping");
@@ -706,7 +707,7 @@ ${r.photo ? `<img class="hero" alt="" src="${r.photo}">` : ""}
             '<label class="check"><input type="checkbox" checked><span></span></label>',
         )
         .join("")}</div>
-${lists.length ? `<select aria-label="Список покупок" id="list"><option value="">Выберите список</option>${lists.map((s) => `<option value="${esc(s.entity_id)}" ${s === target ? "selected" : ""}>${esc(s.attributes.friendly_name || s.entity_id)}</option>`).join("")}</select><button class="primary" id="buy">${icon("cart-plus")} Добавить в список покупок</button>` : "<p>Добавьте интеграцию «Покупки и дела» в настройках Home Assistant.</p>"}
+${lists.length || canCreate ? `<select aria-label="Список покупок" id="list">${canCreate ? `<option value="new">Новый список · ${esc(r.title)}</option>` : '<option value="">Выберите список</option>'}${lists.map((s) => `<option value="${esc(s.entity_id)}" ${!canCreate && s === target ? "selected" : ""}>${esc(s.attributes.friendly_name || s.entity_id)}</option>`).join("")}</select><button class="primary" id="buy">${icon("cart-plus")} Добавить в список покупок</button>` : "<p>Добавьте интеграцию «Покупки и дела» в настройках Home Assistant.</p>"}
 <h2 id="prep">Приготовление</h2><div>${lines(r.steps)
         .map(
           (s, i) =>
@@ -760,8 +761,31 @@ ${lists.length ? `<select aria-label="Список покупок" id="list"><op
   async buy() {
     const entity_id = this.$("#list").value;
     if (!entity_id) return this.note("Выберите список");
-    localStorage.setItem("cooking-list", entity_id);
+
     const checked = [...this.root.querySelectorAll("#items input:checked")];
+    if (!checked.length) return this.note("Выберите продукты");
+    if (entity_id === "new") {
+      const result = await this.h.callWS({
+        type: "call_service",
+        domain: "ha_to_do",
+        service: "create_recipe_list",
+        return_response: true,
+        service_data: {
+          name: this.r.title,
+          items: checked.map((box) => box.nextElementSibling.textContent),
+        },
+      });
+      if (!checked[0].isConnected) return;
+      checked.forEach((box) => (box.checked = false));
+      history.pushState(
+        null,
+        "",
+        "/ha-to-do?category=" + encodeURIComponent(result.response.category),
+      );
+      window.dispatchEvent(new CustomEvent("location-changed"));
+      return;
+    }
+    localStorage.setItem("cooking-list", entity_id);
     let count = 0;
     for (const box of checked) {
       try {
