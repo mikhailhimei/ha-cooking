@@ -39,6 +39,22 @@ header .flat{padding:11px}
 .pop{position:relative}
 .pop>div{position:absolute;right:0;top:100%;background:var(--paper);padding:6px;box-shadow:0 6px 32px #0002;border:1px solid var(--line);border-radius:18px;width:max-content}
 .pop>div>*{justify-content:flex-start;width:100%;display:flex;align-items:center;padding:13px;gap:10px;cursor:pointer;font-size:15px}
+#cook{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:94%;padding:16px 24px;border-radius:32px;box-shadow:0 6px 24px #12281833;z-index:3}
+#prep{scroll-margin:20px}.sheet:has(#prep){padding-bottom:60px}
+#launchAI{border-radius:24px;padding:10px 17px}
+#parts,.ingredients{display:grid;gap:10px}
+.part{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) 38px;gap:7px;align-items:center}
+.part input{padding:12px 9px}
+.part button{padding:10px 0}
+.part.head{font-size:14px;font-weight:600}
+dialog{color:inherit;background:var(--paper);width:min(640px,100%);max-width:100%;max-height:90dvh;overscroll-behavior:contain;margin:auto auto 0;padding:16px 20px calc(24px + env(safe-area-inset-bottom));border:0;border-radius:26px 26px 0 0}
+dialog::backdrop{background:#12231a66}
+dialog:before{content:"";display:block;width:40px;height:4px;border-radius:6px;background:var(--line);margin:0 auto 14px}
+dialog section{display:grid;gap:14px}dialog section>*{min-width:0}dialog p{font-size:14px}
+dialog [role=alert]{color:var(--error-color,#bc3838)}
+:host(:has(dialog[open])){overflow:hidden}
+#coverButton,#ai,#save{min-height:50px}
+#preview{max-height:320px}
 #notice{z-index:5;bottom:100px}
 @media(max-width:550px){header strong{font-size:21px}.sheet h1{font-size:32px}}
 `;
@@ -49,6 +65,7 @@ class Cookbook extends HTMLElement {
     this.$ = (s) => this.root.querySelector(s);
     this.root.innerHTML = `<style>${css}${layout}</style><main></main><div role="status" id="notice"></div>`;
     this.addEventListener("scroll", () => {
+      this.updateCook();
       const y = Math.max(0, this.scrollTop);
       if (!y || Math.abs(y - (this.lastY || 0)) > 4) {
         this.$("#add")?.classList.toggle("away", y > 0 && y > this.lastY);
@@ -85,6 +102,15 @@ class Cookbook extends HTMLElement {
     this.onPop = () => {
       if (location.pathname !== this.path || !this.isConnected) return;
       this.goingBack = false;
+      if (this.$("#save") && !this.leaving) {
+        const modal = this.$("dialog[open]");
+        if (modal || this.dirty() || this.pending || this.saving) {
+          this.push(this.r.id ? "edit" : "new", this.r.id);
+          this.back();
+          return;
+        }
+      }
+      this.leaving = false;
       this.showHistoryView().catch((e) => this.note(e.message));
     };
     this.root.addEventListener("keydown", (e) => {
@@ -106,6 +132,7 @@ class Cookbook extends HTMLElement {
   disconnectedCallback() {
     window.removeEventListener("popstate", this.onPop);
     this.observer?.disconnect();
+    this.prepObserver?.disconnect();
     clearInterval(this.interval);
   }
   closeMenu() {
@@ -117,6 +144,7 @@ class Cookbook extends HTMLElement {
   }
   async showHistoryView() {
     const state = history.state?.cookbook;
+    if (state?.view === "transfer") return this.transfer();
     if (state?.view === "new") return this.create();
     if (!state?.key) return this.home();
     try {
@@ -136,7 +164,32 @@ class Cookbook extends HTMLElement {
       location.href,
     );
   }
-  back() {
+  dirty() {
+    return this.$("#save") && this.initial !== this.snapshot();
+  }
+  snapshot() {
+    const fields = [
+      ...this.root.querySelectorAll(
+        ".editor input:not([type=file]),.editor textarea",
+      ),
+    ].map((el) => el.value);
+    const photos = [...this.root.querySelectorAll(".editor img")].map((el) =>
+      el.getAttribute("src"),
+    );
+    return JSON.stringify([fields, photos]);
+  }
+  back(force = false) {
+    const modal = this.$("dialog[open]");
+    if (modal) {
+      modal.close();
+      return;
+    }
+    if (!force && this.$("#save")) {
+      if (this.pending || this.saving)
+        return this.note("Дождитесь завершения операции");
+      if (this.dirty()) return this.$("#leave").showModal();
+    }
+    this.leaving = true;
     if (this.goingBack) return;
     if (!history.state?.cookbook) return this.home();
     this.goingBack = true;
@@ -157,22 +210,32 @@ class Cookbook extends HTMLElement {
     return this.h.callWS({ type: "ha_cooking/book", op, ...data });
   }
   note(v) {
+    const error = this.$("dialog[open] [role=alert]");
+    if (error) {
+      error.textContent = v;
+      return;
+    }
     this.$("#notice").textContent = v;
     clearTimeout(this.timeout);
     this.timeout = setTimeout(() => (this.$("#notice").textContent = ""), 5500);
   }
   page(html, actions = null) {
+    this.prepObserver?.disconnect();
     this.lastY = 0;
     this.scrollTop = 0;
     const head =
       actions === null
         ? `<button class="flat" id="menu" aria-label="Меню">${icon("menu")}</button><strong>Кулинарная книга</strong>`
         : `<button class="flat" id="back" aria-label="Назад">${icon("arrow-left")} Назад</button>`;
-    const options =
-      actions ??
-      `<button id="export">${icon("download-outline")} Выгрузить книгу</button><label>${icon("upload-outline")} Загрузить JSON<input id="import" hidden type="file" accept=".json"></label>`;
+    const options = actions || "";
+    const transfer =
+      actions === null
+        ? `<button id="transfer" aria-label="Действия с книгой" class="flat">${icon("dots-vertical")}</button>`
+        : actions === "ai"
+          ? `<button class="soft" id="launchAI">${icon("creation")} ИИ</button>`
+          : "";
     this.$("main").innerHTML =
-      `<header>${head}<div class="space"></div>${options ? `<div class="pop"><button id="more" class="flat" aria-label="Действия" aria-expanded="false">${icon("dots-vertical")}</button><div hidden>${options}</div></div>` : ""}</header>${html}`;
+      `<header>${head}<div class="space"></div>${transfer || (options ? `<div class="pop"><button id="more" class="flat" aria-label="Действия" aria-expanded="false">${icon("dots-vertical")}</button><div hidden>${options}</div></div>` : "")}</header>${html}`;
   }
   async home() {
     this.book = (await this.call("list")).reverse();
@@ -180,10 +243,6 @@ class Cookbook extends HTMLElement {
       .page(`<div class="tools"><input id="search" type="search" placeholder="Блюдо, продукт или тег"></div>
 <div class="row"><button id="all">Все · ${this.book.length}</button><button id="fav">${icon("heart-outline")} Избранное</button></div><section></section>
 <button id="add" class="primary">${icon("plus")} Добавить</button>`);
-    this.$("#import").onchange = (e) => {
-      this.closeMenu();
-      this.restore(e.target.files[0]).catch((e) => this.note(e.message));
-    };
     this.$("#search").value = this.q || "";
     this.$("#search").oninput = (e) => {
       this.q = e.target.value;
@@ -243,24 +302,33 @@ class Cookbook extends HTMLElement {
     this.photo = r.photo;
     this.inputImage = "";
     this.page(
-      `<div class="sheet"><h1>${r.id ? "Редактирование" : "Новый рецепт"}</h1>
-<details><summary>✦ Рецепт по фото или тексту</summary><label>Фото блюда или страницы рецепта<input id="scan" type="file" accept="image/*"></label><img class="hero" hidden id="scanPreview"><button id="removeScan" hidden>Убрать снимок</button><textarea id="source" maxlength="8000" rows="5" placeholder="Вставьте текст рецепта или оставьте пустым для обработки полей ниже"></textarea><p>Снимок для ИИ и текст будут отправлены в OpenAI через Codex MCP. Результат заменит поля формы. По фото блюда состав и граммовки приблизительные. Проверьте результат.</p><button class="primary" id="ai">✦ Составить рецепт</button></details>
+      `<div class="sheet editor"><h1>${r.id ? "Редактирование" : "Новый рецепт"}</h1>
 <label>Название<input id="title" maxlength="120" value="${esc(r.title)}"></label>
-<img class="hero" id="preview" alt="" ${this.photo ? 'src="' + this.photo + '"' : "hidden"}>
-<label>Обложка<input type="file" accept="image/*" id="file"></label><button id="clear" ${this.photo ? "" : "hidden"}>Убрать фото</button>
-<div class="split"><label>Порции<input id="portions" type="number" min="1" max="999" value="${r.portions}"></label><label>Минуты<input id="minutes" type="number" min="0" max="99999" value="${r.minutes}"></label></div>
-<label>Ингредиенты · количество в начале строки<textarea rows="6" maxlength="20000" id="ingredients" placeholder="200 г муки&#10;2 яйца">${esc(r.ingredients)}</textarea></label>
+<img class="hero" id="preview" alt="Обложка" ${this.photo ? 'src="' + this.photo + '"' : "hidden"}>
+<input type="file" accept="image/*" id="file" hidden>
+<button id="coverButton" class="soft">${icon("image-outline")}${this.photo ? "Сменить обложку" : "Загрузить обложку"}</button>
+<div class="split"><label>Порции<input required id="portions" type="number" min="1" max="999" value="${r.portions}"></label><label>Минуты<input required id="minutes" type="number" min="0" max="99999" value="${r.minutes}"></label></div>
+<div class="ingredients"><h2>Ингредиенты</h2><div class="part head"><span>Ингредиент</span><span>Количество</span></div><div id="parts"></div><button class="soft" id="addPart">＋ Добавить ингредиент</button></div>
 <h2>Приготовление</h2><div id="steps"></div><button class="soft" id="addStep">＋ Добавить шаг</button>
 <label>Теги<input maxlength="300" id="tags" placeholder="Ужин, паста" value="${esc(r.tags)}"></label>
-<button class="primary" id="save">Сохранить</button></div>`,
-      "",
+<button class="primary" id="save">Сохранить</button></div>
+<dialog id="assistant" aria-label="Создание рецепта"><section>
+<div class="row"><h2>Рецепт с ИИ</h2><div class="space"></div><button class="flat" id="closeAI" aria-label="Закрыть">✕</button></div>
+<textarea id="source" maxlength="8000" rows="5" placeholder="Вставьте рецепт или опишите блюдо"></textarea>
+<input id="scan" type="file" hidden accept="image/*"><button id="pickScan" class="soft">${icon("camera-outline")} Загрузить фото или скриншот</button>
+<img class="hero" hidden id="scanPreview"><button id="removeScan" hidden>Убрать снимок</button>
+<p>Текст и выбранное фото отправятся в OpenAI через Codex MCP. Результат заменит поля и шаги. Проверьте примерные количества перед сохранением.</p>
+<div role="alert"></div><button class="primary" id="ai">Генерировать</button></section></dialog>
+<dialog id="leave"><section><h2>Сохранить изменения?</h2><button id="saveExit" class="primary">Сохранить</button><button class="danger" id="discard">Не сохранять</button><button id="stay">Продолжить редактирование</button></section></dialog>`,
+      "ai",
     );
-    this.bindPhoto(
-      this.$("#file"),
-      this.$("#preview"),
-      this.$("#clear"),
-      (v) => (this.photo = v),
-    );
+    this.leaving = false;
+    this.bindPhoto(this.$("#file"), this.$("#preview"), null, (v) => {
+      this.photo = v;
+      this.$("#coverButton").innerHTML =
+        icon("image-outline") + " Сменить обложку";
+    });
+    this.setParts(r.parts || lines(r.ingredients));
     this.bindPhoto(
       this.$("#scan"),
       this.$("#scanPreview"),
@@ -270,6 +338,26 @@ class Cookbook extends HTMLElement {
       1750000,
     );
     this.populate(lines(r.steps), r.pictures || []);
+    this.initial = this.snapshot();
+  }
+  setParts(parts) {
+    this.$("#parts").replaceChildren();
+    for (const part of parts.length ? parts : [""]) this.addPart(part);
+  }
+  addPart(value = "") {
+    let { name, qty } = value;
+    if (typeof value === "string") {
+      const match = value.match(
+        /^(\d+(?:[.,/]\d+)?(?:\s*(?:кг|г|мл|мг|л|шт\.?|ст\.\s*л\.|ч\.\s*л\.|зубчик(?:а|ов)?|стакан(?:а|ов)?))?)\s+(.+)$/iu,
+      );
+      name = match ? match[2] : value;
+      qty = match ? match[1] : "";
+    }
+    const row = document.createElement("div");
+    row.className = "part";
+    row.innerHTML = `<input class="name" aria-label="Ингредиент" placeholder="Мука" value="${esc(name)}"><input aria-label="Количество" class="qty" placeholder="200 г" value="${esc(qty)}"><button class="flat" data-remove="part" aria-label="Удалить ингредиент">${icon("close")}</button>`;
+    this.$("#parts").append(row);
+    return row;
   }
   populate(steps, pics = []) {
     this.$("#steps").replaceChildren();
@@ -304,12 +392,13 @@ class Cookbook extends HTMLElement {
       .forEach((v, i) => (v.textContent = "Шаг " + (i + 1)));
   }
   bindPhoto(input, img, clear, set, size = 1280, limit = 700000) {
-    clear.onclick = () => {
-      set("");
-      input.value = "";
-      img.removeAttribute("src");
-      img.hidden = clear.hidden = true;
-    };
+    if (clear)
+      clear.onclick = () => {
+        set("");
+        input.value = "";
+        img.removeAttribute("src");
+        img.hidden = clear.hidden = true;
+      };
     input.onchange = async () => {
       const file = input.files[0];
       if (!file) return;
@@ -333,7 +422,8 @@ class Cookbook extends HTMLElement {
             if (img.isConnected) {
               set(src);
               img.src = src;
-              img.hidden = clear.hidden = false;
+              img.hidden = false;
+              if (clear) clear.hidden = false;
             }
             return;
           }
@@ -346,6 +436,14 @@ class Cookbook extends HTMLElement {
         save.disabled = ai.disabled = --this.pending > 0;
       }
     };
+  }
+  transfer() {
+    this.page(
+      `<div class="sheet"><h1>Данные книги</h1><h2>Сохранить копию</h2><p>Один JSON-файл со всеми рецептами, обложками и фотографиями шагов.</p><button class="primary" id="export">${icon("download-outline")} Скачать всё</button><h2>Восстановить рецепты</h2><p>Записи с совпадающими идентификаторами будут пропущены.</p><button id="upload" class="soft">${icon("upload-outline")} Загрузить из JSON</button><input id="import" type="file" hidden accept=".json"></div>`,
+      "",
+    );
+    this.$("#import").onchange = (e) =>
+      this.restore(e.target.files[0]).catch((e) => this.note(e.message));
   }
   async archive() {
     const recipes = [];
@@ -384,11 +482,19 @@ class Cookbook extends HTMLElement {
         count++;
       }
     } finally {
-      await this.home();
+      this.back();
     }
     this.note("Добавлено рецептов — " + count);
   }
   read() {
+    if (
+      [...this.root.querySelectorAll(".instruction")].some(
+        (row) =>
+          row.querySelector("img").getAttribute("src") &&
+          !row.querySelector("textarea").value.trim(),
+      )
+    )
+      throw Error("Добавьте описание к шагу с фотографией");
     const rows = [...this.root.querySelectorAll(".instruction")].filter((row) =>
       row.querySelector("textarea").value.trim(),
     );
@@ -412,7 +518,18 @@ class Cookbook extends HTMLElement {
         )
         .join("\n"),
     };
-    for (const k of ["title", "ingredients", "tags", "minutes", "portions"]) {
+    r.parts = [...this.root.querySelectorAll("#parts .part")]
+      .map((row) => ({
+        name: row.querySelector(".name").value.trim(),
+        qty: row.querySelector(".qty").value.trim(),
+      }))
+      .filter((part) => part.name || part.qty);
+    if (r.parts.some((part) => !part.name))
+      throw Error("Укажите название ингредиента");
+    r.ingredients = r.parts
+      .map((part) => (part.qty + " " + part.name).trim())
+      .join("\n");
+    for (const k of ["title", "tags", "minutes", "portions"]) {
       const input = this.$("#" + k);
       if (!input.reportValidity()) throw Error("Проверьте поля");
       r[k] = input.type === "number" ? input.valueAsNumber : input.value.trim();
@@ -420,7 +537,12 @@ class Cookbook extends HTMLElement {
     return r;
   }
   async ai(b) {
-    const before = this.read();
+    const before =
+      this.inputImage || this.$("#source").value.trim() ? {} : this.read();
+    const dialog = this.$("#assistant");
+    this.$("#assistant [role=alert]").textContent = "";
+    const request = (this.request = Symbol());
+
     const text =
       this.$("#source").value.trim() ||
       (this.inputImage ? "Составь рецепт по фотографии" : "") ||
@@ -450,14 +572,16 @@ class Cookbook extends HTMLElement {
         !Array.isArray(data.steps)
       )
         throw Error("ИИ не вернул рецепт");
+      if (!dialog.open || this.request !== request) return;
       if (
-        !confirm(
-          "Заменить поля и шаги вместе с фото шагов рецептом «" +
-            data.title +
-            "»?",
+        !data.ingredients.length ||
+        !data.steps.length ||
+        !data.steps.every((s) => typeof s === "string") ||
+        !data.ingredients.every(
+          (v) => typeof v === "string" || typeof v?.name === "string",
         )
       )
-        return;
+        throw Error("Проверьте исходный текст или фото");
       for (const k of [
         "title",
         "ingredients",
@@ -466,6 +590,10 @@ class Cookbook extends HTMLElement {
         "minutes",
         "portions",
       ]) {
+        if (k === "ingredients") {
+          this.setParts(data.ingredients);
+          continue;
+        }
         if (k === "steps") {
           this.populate(data.steps);
           continue;
@@ -475,9 +603,11 @@ class Cookbook extends HTMLElement {
         if (typeof v === "string" || Number.isFinite(v))
           this.$("#" + k).value = v;
       }
+      dialog.close();
+      this.scrollTop = 0;
       this.note("Сверьте продукты и шаги перед сохранением");
     } finally {
-      b.textContent = "✦ Составить рецепт";
+      b.textContent = "Генерировать";
     }
   }
   async open(key) {
@@ -504,36 +634,55 @@ ${r.photo ? `<img class="hero" alt="" src="${r.photo}">` : ""}
         )
         .join("")}</div>
 ${lists.length ? `<select aria-label="Список покупок" id="list"><option value="">Выберите список</option>${lists.map((s) => `<option value="${esc(s.entity_id)}" ${s === target ? "selected" : ""}>${esc(s.attributes.friendly_name || s.entity_id)}</option>`).join("")}</select><button class="primary" id="buy">${icon("cart-plus")} Добавить в список покупок</button>` : "<p>Добавьте интеграцию «Покупки и дела» в настройках Home Assistant.</p>"}
-<h2>Приготовление</h2><div>${lines(r.steps)
+<h2 id="prep">Приготовление</h2><div>${lines(r.steps)
         .map(
           (s, i) =>
             `<div class="step"><b>${i + 1}</b><div>${esc(s)}${r.pictures?.[i] ? `<img class="hero" alt="Шаг ${i + 1}" src="${r.pictures[i]}">` : ""}</div></div>`,
         )
         .join("")}</div>
-<button id="cook" class="soft">Готовить по шагам</button></div>`,
+<button hidden id="cook" class="primary">${icon("chef-hat")} Готовить по рецепту</button></div>`,
       `<button id="edit">${icon("pencil-outline")} Редактировать</button><button id="heart">${icon(r.favorite ? "heart" : "heart-outline")} ${r.favorite ? "Убрать из избранного" : "В избранное"}</button><button id="delete" class="danger">${icon("trash-can-outline")} Удалить</button>`,
     );
     this.scale(r.portions);
+    const prep = this.$("#prep");
+    this.prepObserver = new IntersectionObserver(
+      () => {
+        if (prep.isConnected) this.updateCook();
+      },
+      { root: this },
+    );
+    this.prepObserver.observe(prep);
+    this.updateCook();
+  }
+  updateCook() {
+    const prep = this.$("#prep");
+    if (prep)
+      this.$("#cook").hidden =
+        prep.getBoundingClientRect().top >= this.getBoundingClientRect().bottom;
   }
   scale(n) {
     this.$("#count").textContent = n;
     const items = lines(this.r.ingredients);
-    this.root.querySelectorAll("#items span").forEach(
-      (s, i) =>
-        (s.textContent = items[i].replace(
-          /^(\d+(?:[.,]\d+)?)\s+(?!\d|[-–—])/,
-          (all, num) =>
-            n === this.r.portions
-              ? all
-              : (
-                  (Number(num.replace(",", ".")) * n) /
-                  this.r.portions
-                ).toLocaleString("ru", {
-                  maximumFractionDigits: 3,
-                  useGrouping: false,
-                }) + " ",
-        )),
-    );
+    this.root.querySelectorAll("#items span").forEach((s, i) => {
+      const part = this.r.parts?.[i];
+      const source = part ? part.qty : items[i];
+      const scaled = source.replace(
+        /^(\d+(?:[.,]\d+)?)(?=$|\s+(?!\s|\d|[-–—])|[а-яёa-z])/i,
+        (num) =>
+          n === this.r.portions
+            ? num
+            : (
+                (Number(num.replace(",", ".")) * n) /
+                this.r.portions
+              ).toLocaleString("ru", {
+                maximumFractionDigits: 3,
+                useGrouping: false,
+              }),
+      );
+      s.textContent = part
+        ? [part.name, scaled].filter(Boolean).join(" — ")
+        : scaled;
+    });
   }
   async buy() {
     const entity_id = this.$("#list").value;
@@ -593,11 +742,39 @@ ${lists.length ? `<select aria-label="Список покупок" id="list"><op
       }
       return;
     }
+    if (b.dataset.remove) {
+      b.closest(".part").remove();
+      return;
+    }
     if (b.dataset.drop) {
       b.closest(".instruction").remove();
       return this.renumber();
     }
     switch (b.id) {
+      case "transfer":
+        this.push("transfer");
+        return this.transfer();
+      case "upload":
+        return this.$("#import").click();
+      case "addPart":
+        return this.addPart().querySelector("input").focus();
+      case "launchAI":
+        this.request = null;
+        return this.$("#assistant").showModal();
+      case "closeAI":
+        return this.$("#assistant").close();
+      case "pickScan":
+        return this.$("#scan").click();
+      case "coverButton":
+        return this.$("#file").click();
+      case "stay":
+        return this.$("#leave").close();
+      case "discard":
+        this.$("#leave").close();
+        return this.back(true);
+      case "saveExit":
+        this.$("#leave").close();
+        return this.$("#save").click();
       case "addStep":
         return this.addStep();
       case "export":
@@ -634,11 +811,6 @@ ${lists.length ? `<select aria-label="Список покупок" id="list"><op
         return this.edit(this.r);
       case "ai":
         return this.ai(b);
-      case "clear":
-        this.photo = "";
-        this.$("#preview").hidden = b.hidden = true;
-        this.$("#file").value = "";
-        break;
       case "save":
       case "heart": {
         const recipe =
@@ -647,7 +819,14 @@ ${lists.length ? `<select aria-label="Список покупок" id="list"><op
             : { ...this.r, favorite: !this.r.favorite };
         if (!recipe.title || !recipe.ingredients || !recipe.steps)
           return this.note("Заполните название, продукты и шаги");
-        const key = await this.call("save", { recipe });
+        if (this.saving) return;
+        this.saving = true;
+        let key;
+        try {
+          key = await this.call("save", { recipe });
+        } finally {
+          this.saving = false;
+        }
         if (!b.isConnected) return;
         if (b.id === "heart") {
           this.r.favorite = recipe.favorite;
@@ -657,7 +836,7 @@ ${lists.length ? `<select aria-label="Список покупок" id="list"><op
             (recipe.favorite ? " Убрать из избранного" : " В избранное");
           return;
         }
-        if (recipe.id) return this.back();
+        if (recipe.id) return this.back(true);
         history.replaceState(
           { ...history.state, cookbook: { view: "detail", key } },
           "",
