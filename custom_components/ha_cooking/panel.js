@@ -263,7 +263,7 @@ class Cookbook extends HTMLElement {
     const head =
       actions === null
         ? `<button class="flat" id="menu" aria-label="Меню">${icon("menu")}</button><strong>Кулинарная книга</strong>`
-        : `<button class="flat" id="back" aria-label="Назад">${icon("arrow-left")} Назад</button>`;
+        : `<button class="flat" id="back" aria-label="Назад">${icon("arrow-left")}</button>`;
     const options = actions || "";
     const transfer =
       actions === null
@@ -371,10 +371,11 @@ class Cookbook extends HTMLElement {
 <button class="primary" id="save">Сохранить</button></div>
 <dialog id="assistant" aria-label="Создание рецепта"><section>
 <div class="row"><h2>Рецепт с ИИ</h2><div class="space"></div><button class="flat" id="closeAI" aria-label="Закрыть">✕</button></div>
+<label>Ссылка на рецепт<input id="recipeUrl" type="url" placeholder="https://m.povar.ru/recipes/…" autocapitalize="none" spellcheck="false" maxlength="2048"></label>
 <textarea id="source" maxlength="8000" rows="5" placeholder="Вставьте рецепт или опишите блюдо"></textarea>
 <input id="scan" type="file" hidden accept="image/*"><button id="pickScan" class="soft">${icon("camera-outline")} Загрузить фото или скриншот</button>
 <img class="hero" hidden id="scanPreview"><button id="removeScan" hidden>Убрать снимок</button>
-<p>Текст и выбранное фото отправятся в OpenAI через Codex MCP. Результат заменит поля и шаги. Проверьте примерные количества перед сохранением.</p>
+<p>Текст рецепта с сайта, ваш текст и выбранное фото отправятся в OpenAI через Codex MCP. Результат заменит поля и шаги. Проверьте примерные количества перед сохранением.</p>
 <div role="alert"></div><button class="primary" id="ai">Генерировать</button></section></dialog>
 <dialog id="leave"><section><h2>Сохранить изменения?</h2><button id="saveExit" class="primary">Сохранить</button><button class="danger" id="discard">Не сохранять</button><button id="stay">Продолжить редактирование</button></section></dialog>`,
       "ai",
@@ -601,31 +602,39 @@ class Cookbook extends HTMLElement {
     return r;
   }
   async ai(b) {
+    const link = this.$("#recipeUrl");
+    const url = link.value.trim();
+    if (url && (!link.reportValidity() || !/^https?:\/\//i.test(url)))
+      return this.note("Укажите полную ссылку на страницу рецепта");
     const before =
-      this.inputImage || this.$("#source").value.trim() ? {} : this.read();
+      url || this.inputImage || this.$("#source").value.trim()
+        ? {}
+        : this.read();
     const dialog = this.$("#assistant");
     this.$("#assistant [role=alert]").textContent = "";
     const request = (this.request = Symbol());
 
-    const text =
-      this.$("#source").value.trim() ||
-      (this.inputImage ? "Составь рецепт по фотографии" : "") ||
-      [
-        before.title,
-        before.ingredients,
-        before.steps,
-        before.tags,
-        "Порций " + before.portions,
-        "Минут " + before.minutes,
-      ].join("\n");
+    const text = url
+      ? this.$("#source").value.trim()
+      : this.$("#source").value.trim() ||
+        (this.inputImage ? "Составь рецепт по фотографии" : "") ||
+        [
+          before.title,
+          before.ingredients,
+          before.steps,
+          before.tags,
+          "Порций " + before.portions,
+          "Минут " + before.minutes,
+        ].join("\n");
     if (text.length > 8000)
       return this.note("Сократите текст до 8000 символов");
-    b.textContent = "Оформляю…";
+    b.textContent = url ? "Читаю и оформляю рецепт…" : "Оформляю…";
     try {
-      const raw = await this.call(
-        "ai",
-        this.inputImage ? { text, image: this.inputImage } : { text },
-      );
+      const raw = await this.call("ai", {
+        text,
+        ...(url ? { url } : {}),
+        ...(this.inputImage ? { image: this.inputImage } : {}),
+      });
       if (!b.isConnected) return;
       const data = JSON.parse(
         raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1),
