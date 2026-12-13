@@ -32,7 +32,7 @@ header strong{font:600 24px Georgia}
 header .flat{padding:11px}
 .tools{margin:0 0 12px}
 #search{padding:15px 18px;width:100%}
-#add{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));right:clamp(18px,5vw,72px);border-radius:40px;padding:16px 23px;box-shadow:0 6px 22px #152f2333;z-index:3;transition:transform .22s,opacity .22s}
+#add{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));left:50%;translate:-50% 0;width:max-content;border-radius:40px;padding:16px 23px;box-shadow:0 6px 22px #152f2333;z-index:3;transition:transform .22s,opacity .22s}
 #add.away{transform:translateY(calc(120% + 60px + env(safe-area-inset-bottom)));opacity:0;pointer-events:none}
 .tile{position:relative}.card{width:100%;height:100%}.quick{position:absolute;right:12px;top:12px;border-radius:50%;background:#fffffff2;color:#254832;box-shadow:0 2px 10px #0001}
 .quick[aria-pressed=true]{color:#c74346}
@@ -55,6 +55,14 @@ dialog [role=alert]{color:var(--error-color,#bc3838)}
 :host(:has(dialog[open])){overflow:hidden}
 #coverButton,#ai,#save{min-height:50px}
 #preview{max-height:320px}
+#actionsSheet .choices{display:grid;gap:4px}
+#actionsSheet .choices button{justify-content:flex-start;padding:16px 10px;width:100%}
+#actionsSheet h2{margin-bottom:10px}
+#actionsSheet .soft{margin-top:12px;width:100%}
+@media(prefers-reduced-motion:no-preference){
+ #actionsSheet[open]{animation:slideUp .2s ease-out}
+ @keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+}
 #notice{z-index:5;bottom:100px}
 @media(max-width:550px){header strong{font-size:21px}.sheet h1{font-size:32px}}
 `;
@@ -102,6 +110,11 @@ class Cookbook extends HTMLElement {
     this.onPop = () => {
       if (location.pathname !== this.path || !this.isConnected) return;
       this.goingBack = false;
+      if (this.$("#actionsSheet[open]")) {
+        history.pushState(this.sheetState, "", location.href);
+        this.closeMenu();
+        return;
+      }
       if (this.$("#save") && !this.leaving) {
         const modal = this.$("dialog[open]");
         if (modal || this.dirty() || this.pending || this.saving) {
@@ -117,7 +130,15 @@ class Cookbook extends HTMLElement {
       if (e.key === "Escape") this.closeMenu();
     });
     this.root.addEventListener("click", (e) => {
-      if (!e.target.closest("#more, .pop label")) this.closeMenu();
+      if (e.target.id === "actionsSheet") {
+        if (e.clientY < e.target.getBoundingClientRect().top) this.closeMenu();
+        return;
+      }
+      if (
+        !e.target.closest("#more") &&
+        (e.target.closest("button") || !e.target.closest("#actionsSheet"))
+      )
+        this.closeMenu();
       const b = e.target.closest("button");
       if (!b) return;
       b.disabled = true;
@@ -135,7 +156,23 @@ class Cookbook extends HTMLElement {
     this.prepObserver?.disconnect();
     clearInterval(this.interval);
   }
+  mobileMenu(trigger) {
+    if (!matchMedia("(max-width: 700px)").matches) return false;
+    const sheet = this.$("#actionsSheet");
+    const choices = sheet.querySelector(".choices");
+    const pop = this.$(".pop>div");
+    if (pop) choices.replaceChildren(...pop.children);
+    this.sheetState = history.state;
+    sheet.onclose = () => {
+      if (pop) pop.append(...choices.children);
+      trigger.setAttribute("aria-expanded", "false");
+    };
+    trigger.setAttribute("aria-expanded", "true");
+    sheet.showModal();
+    return true;
+  }
   closeMenu() {
+    this.$("#actionsSheet[open]")?.close();
     const pop = this.$(".pop>div");
     if (pop) {
       pop.hidden = true;
@@ -236,6 +273,26 @@ class Cookbook extends HTMLElement {
           : "";
     this.$("main").innerHTML =
       `<header>${head}<div class="space"></div>${transfer || (options ? `<div class="pop"><button id="more" class="flat" aria-label="Действия" aria-expanded="false">${icon("dots-vertical")}</button><div hidden>${options}</div></div>` : "")}</header>${html}`;
+    if (actions === null || this.$("#more")) {
+      const book = actions === null;
+      this.$("main").insertAdjacentHTML(
+        "beforeend",
+        `
+        <dialog id="actionsSheet" aria-labelledby="sheetTitle">
+          <h2 id="sheetTitle">${book ? "Данные книги" : "Действия с рецептом"}</h2>
+          <div class="choices">${
+            book
+              ? `
+            <button id="export">${icon("download-outline")} Скачать всё</button>
+            <button id="upload">${icon("upload-outline")} Загрузить из JSON</button>`
+              : ""
+          }
+          </div>
+          <button class="soft" id="cancelMenu">Отмена</button>
+        </dialog>${book ? '<input id="import" hidden type="file" accept=".json">' : ""}`,
+      );
+      if (book) this.bindImport();
+    }
   }
   async home() {
     this.book = (await this.call("list")).reverse();
@@ -442,8 +499,14 @@ class Cookbook extends HTMLElement {
       `<div class="sheet"><h1>Данные книги</h1><h2>Сохранить копию</h2><p>Один JSON-файл со всеми рецептами, обложками и фотографиями шагов.</p><button class="primary" id="export">${icon("download-outline")} Скачать всё</button><h2>Восстановить рецепты</h2><p>Записи с совпадающими идентификаторами будут пропущены.</p><button id="upload" class="soft">${icon("upload-outline")} Загрузить из JSON</button><input id="import" type="file" hidden accept=".json"></div>`,
       "",
     );
-    this.$("#import").onchange = (e) =>
-      this.restore(e.target.files[0]).catch((e) => this.note(e.message));
+    this.bindImport();
+  }
+  bindImport() {
+    this.$("#import").onchange = (e) => {
+      const file = e.target.files[0];
+      e.target.value = "";
+      this.restore(file).catch((e) => this.note(e.message));
+    };
   }
   async archive() {
     const recipes = [];
@@ -482,7 +545,8 @@ class Cookbook extends HTMLElement {
         count++;
       }
     } finally {
-      this.back();
+      if (this.$("#search")) await this.home();
+      else this.back();
     }
     this.note("Добавлено рецептов — " + count);
   }
@@ -751,7 +815,10 @@ ${lists.length ? `<select aria-label="Список покупок" id="list"><op
       return this.renumber();
     }
     switch (b.id) {
+      case "cancelMenu":
+        return;
       case "transfer":
+        if (this.mobileMenu(b)) return;
         this.push("transfer");
         return this.transfer();
       case "upload":
@@ -796,6 +863,7 @@ ${lists.length ? `<select aria-label="Список покупок" id="list"><op
         this.fav = false;
         return this.home();
       case "more": {
+        if (this.mobileMenu(b)) return;
         const menu = this.$(".pop>div");
         menu.hidden = !menu.hidden;
         b.setAttribute("aria-expanded", String(!menu.hidden));
