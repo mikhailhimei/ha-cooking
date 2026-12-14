@@ -31,6 +31,7 @@ header{position:relative;z-index:4;background:var(--primary-background-color,#fa
 header strong{font:600 24px Georgia}
 header .flat{padding:11px}
 .tools{margin:0 0 12px}
+#bar>.row{padding-bottom:8px}
 #search{padding:15px 18px;width:100%}
 #add{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));left:50%;translate:-50% 0;width:max-content;border-radius:40px;padding:16px 23px;box-shadow:0 6px 22px #152f2333;z-index:3;transition:transform .22s,opacity .22s}
 #add.away{transform:translateY(calc(120% + 60px + env(safe-area-inset-bottom)));opacity:0;pointer-events:none}
@@ -309,13 +310,14 @@ class Cookbook extends HTMLElement {
   }
   async home() {
     this.book = (await this.call("list")).reverse();
-    this
-      .page(`<div class="tools"><input id="search" type="search" placeholder="Блюдо, продукт или тег"></div>
-<div class="row"><button id="all">Все · ${this.book.length}</button><button id="fav">${icon("heart-outline")} Избранное</button></div><section></section>
+    this.page(`<section></section>
 <button id="add" class="primary">${icon("plus")} Добавить</button>`);
+    this.$("#bar").insertAdjacentHTML("beforeend", `<div class="tools"><input id="search" type="search" placeholder="Блюдо, продукт или тег"></div>
+<div class="row"><button id="all">Все · ${this.book.length}</button><button id="fav">${icon("heart-outline")} Избранное</button></div>`);
     this.$("#search").value = this.q || "";
     this.$("#search").oninput = (e) => {
       this.q = e.target.value;
+      this.content.scrollTop = 0;
       this.cards();
     };
     this.cards();
@@ -911,6 +913,7 @@ ${lists.length || canCreate ? `<select aria-label="Список покупок" 
       case "fav":
       case "all":
         this.fav = b.id === "fav";
+        this.content.scrollTop = 0;
         return this.cards();
       case "reset":
         this.q = "";
