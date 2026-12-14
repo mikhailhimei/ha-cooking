@@ -40,6 +40,17 @@ header .flat{padding:11px}
 .pop>div{position:absolute;right:0;top:100%;background:var(--paper);padding:6px;box-shadow:0 6px 32px #0002;border:1px solid var(--line);border-radius:18px;width:max-content}
 .pop>div>*{justify-content:flex-start;width:100%;display:flex;align-items:center;padding:13px;gap:10px;cursor:pointer;font-size:15px}
 #cook{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:94%;padding:16px 24px;border-radius:32px;box-shadow:0 6px 24px #12281833;z-index:3}
+.cooking{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+.cooking p{margin:0}
+.cooking .direction{font-size:clamp(18px,2vw,21px);line-height:1.55}
+.cooking details{border-block:1px solid var(--line)}
+.cooking summary{cursor:pointer;padding:14px 0;font-weight:600}
+.cooking ul{margin:0 0 16px;padding-left:22px}
+.cooking li+li{margin-top:6px}
+.cooking img.hero{object-fit:contain}
+.step-nav{position:fixed;bottom:0;left:0;right:0;z-index:3;background:var(--paper);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+.step-nav .row{max-width:760px;margin:auto}
+.step-nav button{flex:1;min-height:46px}
 #prep{scroll-margin:20px}.sheet:has(#prep){padding-bottom:60px}
 #launchAI{border-radius:24px;padding:10px 17px}
 #parts,.ingredients{display:grid;gap:10px}
@@ -154,7 +165,6 @@ class Cookbook extends HTMLElement {
     window.removeEventListener("popstate", this.onPop);
     this.observer?.disconnect();
     this.prepObserver?.disconnect();
-    clearInterval(this.interval);
   }
   mobileMenu(trigger) {
     if (!matchMedia("(max-width: 700px)").matches) return false;
@@ -737,9 +747,9 @@ ${lists.length || canCreate ? `<select aria-label="Список покупок" 
   scale(n) {
     this.$("#count").textContent = n;
     const items = lines(this.r.ingredients);
-    this.root.querySelectorAll("#items span").forEach((s, i) => {
+    this.scaledItems = items.map((item, i) => {
       const part = this.r.parts?.[i];
-      const source = part ? part.qty : items[i];
+      const source = part ? part.qty : item;
       const scaled = source.replace(
         /^(\d+(?:[.,]\d+)?)(?=$|\s+(?!\s|\d|[-–—])|[а-яёa-z])/i,
         (num) =>
@@ -753,9 +763,12 @@ ${lists.length || canCreate ? `<select aria-label="Список покупок" 
                 useGrouping: false,
               }),
       );
-      s.textContent = part
+      return part
         ? [part.name, scaled].filter(Boolean).join(" — ")
         : scaled;
+    });
+    this.root.querySelectorAll("#items span").forEach((span, i) => {
+      span.textContent = this.scaledItems[i];
     });
   }
   async buy() {
@@ -805,23 +818,20 @@ ${lists.length || canCreate ? `<select aria-label="Список покупок" 
     const steps = lines(this.r.steps);
     this.index = i;
     this.page(
-      `<div class="sheet"><p>${esc(this.r.title)} · Шаг ${i + 1} из ${steps.length}</p>${this.r.pictures?.[i] ? `<img class="hero" src="${this.r.pictures[i]}">` : ""}<h1>${esc(steps[i])}</h1><div class="row">${i ? '<button id="prev">Назад</button>' : ""}<button class="primary" id="next">${i + 1 === steps.length ? "Готово" : "Далее"}</button></div><label>Таймер, мин<input type="number" id="duration" min="1" max="1440" value="5"></label><button id="timer">Запустить таймер</button><h2 id="clock"></h2></div>`,
+      `<div class="sheet cooking">
+        <p>${esc(this.r.title)} · Шаг ${i + 1} из ${steps.length}</p>
+        <details><summary>Ингредиенты</summary>
+          <ul>${this.scaledItems.map(item => `<li>${esc(item)}</li>`).join("")}</ul>
+        </details>
+        ${this.r.pictures?.[i] ? `<img class="hero" src="${this.r.pictures[i]}" alt="">` : ""}
+        <p class="direction">${esc(steps[i])}</p>
+      </div>
+      <nav class="step-nav" aria-label="Шаги приготовления"><div class="row">
+        ${i ? '<button id="prev">Назад</button>' : ""}
+        <button class="primary" id="next">${i + 1 === steps.length ? "Готово" : "Далее"}</button>
+      </div></nav>`,
       "",
     );
-    this.tick();
-  }
-  tick() {
-    const el = this.$("#clock");
-    if (!this.until) return;
-    const s = Math.ceil((this.until - Date.now()) / 1000);
-    if (s <= 0) {
-      clearInterval(this.interval);
-      this.until = null;
-      this.note("Время вышло!");
-      if (el) el.textContent = "Время вышло!";
-    } else if (el)
-      el.textContent =
-        Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
   }
   async action(b) {
     if (b.dataset.key) {
@@ -977,15 +987,6 @@ ${lists.length || canCreate ? `<select aria-label="Список покупок" 
         if (this.index + 1 < lines(this.r.steps).length)
           return this.step(this.index + 1);
         return this.back();
-      case "timer": {
-        const n = this.$("#duration").valueAsNumber;
-        if (!Number.isInteger(n) || n < 1 || n > 1440)
-          return this.note("Введите от 1 до 1440 минут");
-        clearInterval(this.interval);
-        this.until = Date.now() + n * 60000;
-        this.tick();
-        this.interval = setInterval(() => this.tick(), 1000);
-      }
     }
   }
 }
