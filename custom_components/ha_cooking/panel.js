@@ -42,8 +42,9 @@ header .flat{padding:11px}
 #cook{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:94%;padding:16px 24px;border-radius:32px;box-shadow:0 6px 24px #12281833;z-index:3}
 .cooking{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
 .cooking p{margin:0}
-.cooking .direction{font-size:clamp(18px,2vw,21px);line-height:1.55}
-.cooking details{border-block:1px solid var(--line)}
+.cooking .direction{color:inherit;font-weight:500;font-size:clamp(18px,2vw,21px);line-height:1.55}
+.cooking details{background:transparent;padding:0}
+.step-count{position:absolute;left:50%;transform:translateX(-50%);font-weight:600;font-variant-numeric:tabular-nums}
 .cooking summary{cursor:pointer;padding:14px 0;font-weight:600}
 .cooking ul{margin:0 0 16px;padding-left:22px}
 .cooking li+li{margin-top:6px}
@@ -819,7 +820,7 @@ ${lists.length || canCreate ? `<select aria-label="Список покупок" 
     this.index = i;
     this.page(
       `<div class="sheet cooking">
-        <p>${esc(this.r.title)} · Шаг ${i + 1} из ${steps.length}</p>
+        <p>${esc(this.r.title)}</p>
         <details><summary>Ингредиенты</summary>
           <ul>${this.scaledItems.map(item => `<li>${esc(item)}</li>`).join("")}</ul>
         </details>
@@ -832,6 +833,10 @@ ${lists.length || canCreate ? `<select aria-label="Список покупок" 
       </div></nav>`,
       "",
     );
+    const progress = document.createElement("span");
+    progress.className = "step-count";
+    progress.textContent = `${i + 1} из ${steps.length}`;
+    this.$("header").append(progress);
   }
   async action(b) {
     if (b.dataset.key) {
