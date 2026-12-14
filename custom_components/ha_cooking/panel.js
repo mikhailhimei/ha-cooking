@@ -23,11 +23,11 @@ const art = `<svg viewBox="0 0 300 178" width="100%" height="100%" aria-hidden="
 <path d="M78 117Q150 147 222 117" fill="none"/></g></svg>`;
 const css = `
 :host{display:block;height:100%;overflow:auto;color:var(--primary-text-color,#23372c);background:var(--primary-background-color,#faf9f5);font:16px/1.5 system-ui;--paper:var(--card-background-color,white);--green:#285a43;--soft:color-mix(in srgb,#69a47d 14%,var(--paper));--line:var(--divider-color,#deded7)}
-*{box-sizing:border-box}main{min-height:calc(100% + 80px);max-width:1120px;margin:auto;padding:20px 5% 90px}header,.row,button,label.check{display:flex;align-items:center;gap:10px}header{justify-content:space-between;margin-bottom:32px}.row{flex-wrap:wrap}h1,h2,p{margin:0}h1{font:600 clamp(32px,5vw,48px)/1.14 Georgia,serif;letter-spacing:-1px}h2{font-size:21px}p,small{color:var(--secondary-text-color,#646c64)}button,input,textarea,select{color:inherit;font:inherit;border:none;background:var(--paper);padding:12px 15px;border-radius:14px;min-width:0}button{font-weight:550;cursor:pointer;justify-content:center;font-size:15px}button:hover{filter:brightness(.94)}button:disabled{opacity:.55;cursor:wait}.primary{background:var(--green);color:white}.flat{background:none;padding:9px}.soft{background:var(--soft)}.danger{color:#d65c47}input:not([type=checkbox]),textarea,select{width:100%;border:1px solid var(--line)}textarea{resize:vertical}input[type=checkbox]{accent-color:var(--green);height:20px;width:20px;flex:none}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(255px,100%),1fr));gap:20px;margin-top:22px}.card{display:block;text-align:left;border:1px solid var(--line);padding:0;overflow:hidden;border-radius:22px;position:relative}.cover{background:#f3e8cf;height:190px;display:block}.cover img,img.hero{width:100%;height:100%;object-fit:cover;display:block}.card b,.card small{display:block;margin:14px 18px;overflow-wrap:anywhere}.card b{font:600 23px Georgia}.card small{font:14px system-ui}.empty{text-align:center;padding:5vh 0}.empty svg{max-width:320px}.empty button{margin:20px auto}.empty p{margin-top:8px}.sheet{max-width:760px;margin:auto;display:grid;gap:20px;overflow-wrap:anywhere}.sheet>*{min-width:0}.instruction img.hero,.step img.hero{object-fit:contain}.instruction{margin-bottom:20px}.instruction img,.step img{margin-top:12px;object-fit:contain}.sheet label{display:grid;gap:6px;font-weight:550}.sheet input,.sheet textarea{font-weight:400}.split{display:grid;grid-template-columns:1fr 1fr;gap:14px}img.hero{height:auto;max-height:380px;border-radius:22px}.sheet label.check{display:flex;padding:10px 0;border-bottom:1px solid var(--line);font-weight:400!important}.step{display:flex;gap:15px;padding:15px 0;white-space:pre-wrap}.step b{background:var(--soft);border-radius:50%;min-width:34px;height:34px;display:grid;place-items:center}details{background:var(--soft);border-radius:16px;padding:16px}summary{cursor:pointer;font-weight:600}details>*{margin:8px 0}#notice{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#203c30;color:white;border-radius:16px;padding:14px 22px;width:max-content;max-width:90%;z-index:10}#notice:empty,[hidden]{display:none!important}ha-icon{--mdc-icon-size:21px}#search{flex:1;min-width:140px}.tools{margin:24px 0 14px}.space{flex:1}@media(max-width:550px){main{padding:14px 16px 90px}header{margin-bottom:20px}.grid{gap:14px}.tools button{padding:12px}.tools span{display:none}}
+*{box-sizing:border-box}main{max-width:1120px;margin:auto;padding:0 5% 90px}header,.row,button,label.check{display:flex;align-items:center;gap:10px}header{justify-content:space-between;margin-bottom:32px}.row{flex-wrap:wrap}h1,h2,p{margin:0}h1{font:600 clamp(32px,5vw,48px)/1.14 Georgia,serif;letter-spacing:-1px}h2{font-size:21px}p,small{color:var(--secondary-text-color,#646c64)}button,input,textarea,select{color:inherit;font:inherit;border:none;background:var(--paper);padding:12px 15px;border-radius:14px;min-width:0}button{font-weight:550;cursor:pointer;justify-content:center;font-size:15px}button:hover{filter:brightness(.94)}button:disabled{opacity:.55;cursor:wait}.primary{background:var(--green);color:white}.flat{background:none;padding:9px}.soft{background:var(--soft)}.danger{color:#d65c47}input:not([type=checkbox]),textarea,select{width:100%;border:1px solid var(--line)}textarea{resize:vertical}input[type=checkbox]{accent-color:var(--green);height:20px;width:20px;flex:none}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(255px,100%),1fr));gap:20px;margin-top:22px}.card{display:block;text-align:left;border:1px solid var(--line);padding:0;overflow:hidden;border-radius:22px;position:relative}.cover{background:#f3e8cf;height:190px;display:block}.cover img,img.hero{width:100%;height:100%;object-fit:cover;display:block}.card b,.card small{display:block;margin:14px 18px;overflow-wrap:anywhere}.card b{font:600 23px Georgia}.card small{font:14px system-ui}.empty{text-align:center;padding:5vh 0}.empty svg{max-width:320px}.empty button{margin:20px auto}.empty p{margin-top:8px}.sheet{max-width:760px;margin:auto;display:grid;gap:20px;overflow-wrap:anywhere}.sheet>*{min-width:0}.instruction img.hero,.step img.hero{object-fit:contain}.instruction{margin-bottom:20px}.instruction img,.step img{margin-top:12px;object-fit:contain}.sheet label{display:grid;gap:6px;font-weight:550}.sheet input,.sheet textarea{font-weight:400}.split{display:grid;grid-template-columns:1fr 1fr;gap:14px}img.hero{height:auto;max-height:380px;border-radius:22px}.sheet label.check{display:flex;padding:10px 0;border-bottom:1px solid var(--line);font-weight:400!important}.step{display:flex;gap:15px;padding:15px 0;white-space:pre-wrap}.step b{background:var(--soft);border-radius:50%;min-width:34px;height:34px;display:grid;place-items:center}details{background:var(--soft);border-radius:16px;padding:16px}summary{cursor:pointer;font-weight:600}details>*{margin:8px 0}#notice{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#203c30;color:white;border-radius:16px;padding:14px 22px;width:max-content;max-width:90%;z-index:10}#notice:empty,[hidden]{display:none!important}ha-icon{--mdc-icon-size:21px}#search{flex:1;min-width:140px}.tools{margin:24px 0 14px}.space{flex:1}@media(max-width:550px){main{padding:0 16px 90px}header{margin-bottom:20px}.grid{gap:14px}.tools button{padding:12px}.tools span{display:none}}
 `;
 const layout = `
-:host{overscroll-behavior-x:contain;touch-action:pan-y pinch-zoom;overflow-anchor:none}
-header{margin-bottom:18px;position:relative;z-index:2}
+:host{scroll-padding-top:80px;overscroll-behavior-x:contain;touch-action:pan-y pinch-zoom;overflow-anchor:none}
+header{position:sticky;top:0;z-index:4;background:var(--primary-background-color,#faf9f5);padding:14px 0;margin-bottom:4px}
 header strong{font:600 24px Georgia}
 header .flat{padding:11px}
 .tools{margin:0 0 12px}
@@ -44,7 +44,7 @@ header .flat{padding:11px}
 .cooking p{margin:0}
 .cooking .direction{color:inherit;font-weight:500;font-size:clamp(18px,2vw,21px);line-height:1.55}
 .cooking details{background:transparent;padding:0}
-.step-count{position:absolute;left:50%;transform:translateX(-50%);font-weight:600;font-variant-numeric:tabular-nums}
+.header-title{position:absolute;left:50%;transform:translateX(-50%);font-weight:600;font-variant-numeric:tabular-nums}
 .cooking summary{cursor:pointer;padding:14px 0;font-weight:600}
 .cooking ul{margin:0 0 16px;padding-left:22px}
 .cooking li+li{margin-top:6px}
@@ -728,6 +728,7 @@ ${lists.length || canCreate ? `<select aria-label="Список покупок" 
 <button hidden id="cook" class="primary">${icon("chef-hat")} Готовить по рецепту</button></div>`,
       `<button id="edit">${icon("pencil-outline")} Редактировать</button><button id="heart">${icon(r.favorite ? "heart" : "heart-outline")} ${r.favorite ? "Убрать из избранного" : "В избранное"}</button><button id="delete" class="danger">${icon("trash-can-outline")} Удалить</button>`,
     );
+    this.headerTitle("Рецепт");
     this.scale(r.portions);
     const prep = this.$("#prep");
     this.prepObserver = new IntersectionObserver(
@@ -833,10 +834,13 @@ ${lists.length || canCreate ? `<select aria-label="Список покупок" 
       </div></nav>`,
       "",
     );
-    const progress = document.createElement("span");
-    progress.className = "step-count";
-    progress.textContent = `${i + 1} из ${steps.length}`;
-    this.$("header").append(progress);
+    this.headerTitle(`${i + 1} из ${steps.length}`);
+  }
+  headerTitle(text) {
+    const title = document.createElement("span");
+    title.className = "header-title";
+    title.textContent = text;
+    this.$("header").append(title);
   }
   async action(b) {
     if (b.dataset.key) {
