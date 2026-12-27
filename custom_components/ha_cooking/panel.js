@@ -52,6 +52,8 @@ header .flat{padding:11px}
 .cooking img.hero{object-fit:contain}
 .step-nav{position:fixed;bottom:0;left:0;right:0;z-index:3;background:var(--paper);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
 .step-nav .row{max-width:760px;margin:auto}
+.instruction [data-move]{width:40px;height:40px;font-size:20px}
+.instruction [data-move]:disabled{cursor:default;opacity:.35}
 .step-nav button{flex:1;min-height:46px}
 #prep{scroll-margin:20px}.sheet:has(#prep){padding-bottom:60px}
 #launchAI{border-radius:24px;padding:10px 17px}
@@ -155,6 +157,16 @@ class Cookbook extends HTMLElement {
         this.closeMenu();
       const b = e.target.closest("button");
       if (!b) return;
+      if (b.dataset.move) {
+        const row = b.closest(".instruction");
+        if (b.dataset.move === "up") row.previousElementSibling?.before(row);
+        else row.nextElementSibling?.after(row);
+        this.renumber();
+        const focus = b.disabled ? row.querySelector("[data-move]:enabled") : b;
+        focus?.focus({ preventScroll: true });
+        row.querySelector(".row").scrollIntoView({ block: "nearest" });
+        return;
+      }
       b.disabled = true;
       this.action(b)
         .catch((e) => this.note(e.message || String(e)))
@@ -440,7 +452,10 @@ class Cookbook extends HTMLElement {
   addStep(value = "", photo = "") {
     const row = document.createElement("div");
     row.className = "instruction";
-    row.innerHTML = `<div class="row"><strong></strong><button class="flat danger" data-drop="yes">Удалить</button></div><textarea aria-label="Инструкция" rows="3" maxlength="20000" placeholder="Что нужно сделать?"></textarea><img class="hero" hidden><label>Фото шага<input type="file" accept="image/*"></label><button data-clear="yes" hidden>Убрать фото</button>`;
+    row.innerHTML = `<div class="row"><strong></strong>
+      <button class="flat" data-move="up" aria-label="Переместить шаг вверх">↑</button>
+      <button class="flat" data-move="down" aria-label="Переместить шаг вниз">↓</button>
+      <button class="flat danger" data-drop="yes">Удалить</button></div><textarea aria-label="Инструкция" rows="3" maxlength="20000" placeholder="Что нужно сделать?"></textarea><img class="hero" hidden><label>Фото шага<input type="file" accept="image/*"></label><button data-clear="yes" hidden>Убрать фото</button>`;
     row.querySelector("textarea").value = value;
     const img = row.querySelector("img"),
       clear = row.querySelector("[data-clear]");
@@ -460,9 +475,11 @@ class Cookbook extends HTMLElement {
     this.renumber();
   }
   renumber() {
-    this.root
-      .querySelectorAll(".instruction strong")
-      .forEach((v, i) => (v.textContent = "Шаг " + (i + 1)));
+    this.root.querySelectorAll(".instruction").forEach((row, i, rows) => {
+      row.querySelector("strong").textContent = "Шаг " + (i + 1);
+      row.querySelector('[data-move="up"]').disabled = i === 0;
+      row.querySelector('[data-move="down"]').disabled = i === rows.length - 1;
+    });
   }
   bindPhoto(input, img, clear, set, size = 1280, limit = 700000) {
     if (clear)
